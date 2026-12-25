@@ -232,3 +232,4 @@ if (value == null || value.isBlank()) throw new IllegalStateException("Environme
 | `By.id("[data-testid=...]")` | `By.id` takes only the id. Attributes need `cssSelector` |
 | `public void ProductsPage()` | `void` makes it a method, so the wait never ran |
 | `value != ""` | Use `isBlank()`. An empty password got through and caused a 10-second timeout |
+| `value == null && value.isBlank()` | "Missing **or** blank" needs `\|\|`. With `&&`, null crashes and blank gets through |
