@@ -129,6 +129,33 @@ public abstract class BaseTest {
 - **No `WebDriver driver` field.** TestNG makes **one object per class**, so parallel tests in that class overwrite it. Tried it: field = 1 of 2 failed, method = 2 of 2 passed.
 - **Say it (pass alone, fail in parallel):** "Usually shared state, like a static driver or a driver field in the base class. I keep the driver in a `ThreadLocal` and always read it through a method."
 
+## 8. BasePage + waits
+
+- `BaseTest` removes repeated code from **tests**. `BasePage` removes it from **pages**: every action goes through one class, with the wait built in.
+
+```java
+public abstract class BasePage {
+    protected final WebDriver driver;
+    protected final WebDriverWait wait;          // created in the constructor, timeout from config
+
+    protected WebElement waitForVisible(By l) { return wait.until(ExpectedConditions.visibilityOfElementLocated(l)); }
+    protected void click(By l)                { wait.until(ExpectedConditions.elementToBeClickable(l)).click(); }
+    protected void type(By l, String text)    { WebElement e = waitForVisible(l); e.clear(); e.sendKeys(text); }
+    protected String getText(By l)            { return waitForVisible(l).getText(); }
+}
+```
+
+| Wait | Verdict |
+|---|---|
+| `Thread.sleep` | Always waits the full time, even if ready |
+| Implicit | One global setting, only waits for the element to exist. Never mix with explicit |
+| **Explicit** | Waits for a specific condition, continues as soon as it is met |
+
+- Driver field is fine in a **page** (each test makes its own page object), not in `BaseTest` (one object shared by the class).
+- `abstract` = must be extended (`BaseTest`, `BasePage`). `final` + private constructor = cannot be extended or created (`ConfigManager`, `DriverFactory`, `DriverManager`).
+- Abstract class, not interface: `BasePage` has fields and a constructor. An interface cannot.
+- **Say it (flaky tests):** "I use explicit waits inside `BasePage`, so every action waits for the right condition. I never use `Thread.sleep`, and each test gets its own browser and data."
+
 ## My mistakes to remember
 
 | Mistake | Lesson |
