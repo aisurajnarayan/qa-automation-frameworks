@@ -48,4 +48,8 @@ public final class ConfigManager {
             return value;
         }
     }
+
+    public static String getEnvironment(){
+        return System.getProperty("env", "qa");
+    }
 }
