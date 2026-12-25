@@ -5,6 +5,7 @@ import com.demoshop.driver.DriverManager;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
+import org.openqa.selenium.interactions.Actions;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
@@ -35,5 +36,10 @@ public abstract class BasePage {
     }
     protected String getText(By locator){
         return waitForVisible(locator).getText();
+    }
+
+    protected void hover(By locator){
+        WebElement element = waitForVisible(locator);
+        new Actions(driver).moveToElement(element).perform();
     }
 }

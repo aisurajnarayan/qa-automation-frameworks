@@ -8,13 +8,20 @@
 selenium-java-testng/
 ├── pom.xml
 └── src/
-    ├── main/java        reusable framework code (config, driver, pages)
-    ├── main/resources   config/qa.properties, config/uat.properties
-    └── test/java        BaseTest and test classes
+    ├── main/java/com/demoshop/        REUSABLE FRAMEWORK CODE
+    │   ├── config/      ConfigManager
+    │   ├── driver/      DriverFactory (creates), DriverManager (one per thread)
+    │   ├── components/  BaseComponent (driver, wait, actions), HeaderComponent
+    │   └── pages/       BasePage (a component + header), LoginPage, ProductsPage ...
+    ├── main/resources/config/         qa.properties, uat.properties
+    └── test/java/com/demoshop/        TESTS
+        ├── base/        BaseTest (browser setup, loginAsShopper)
+        └── tests/       LoginPageTest, HeaderTest ...
 ```
 
-- Has `@Test` or directly supports a test class → `test`. Reusable tool → `main`.
-- Tests can use `main`. `main` cannot use tests.
+**Who does what:** test = steps and asserts. Page = locators and actions. BaseComponent = Selenium calls and waits. DriverManager = browser.
+
+- Has `@Test` or directly supports a test class → `test`. Reusable tool → `main`. Tests can use `main`; `main` cannot use tests.
 - **Say it:** "Everything in `src/test/java` is fine for one project. If several teams share the framework, I put reusable code in `src/main/java` so it can be published as a JAR."
 
 ## 2. Git
@@ -109,7 +116,8 @@ driver.quit(); DRIVER.remove();             // quitDriver(), in this order
 
 ## 7. BaseTest
 
-- Every UI test needs start, open URL, quit. Write it **once** in `BaseTest`; tests just `extends BaseTest`.
+- Every UI test needs start, open URL, quit. Write it **once**; tests just `extends BaseTest`.
+- **One `@BeforeMethod`, one `@AfterMethod`.** Login is a helper method that a test calls when it needs it.
 
 ```java
 public abstract class BaseTest {
@@ -120,21 +128,27 @@ public abstract class BaseTest {
     public void tearDown() { DriverManager.quitDriver(); }
 
     protected WebDriver driver() { return DriverManager.getDriver(); }   // method, NOT a field
+
+    protected ProductsPage loginAsShopper() {
+        return new LoginPage().loginAs(ConfigManager.getSecret("SHOPPER_USERNAME"),
+                                       ConfigManager.getSecret("SHOPPER_PASSWORD"));
+    }
 }
 ```
 
-- `abstract` = only for extending, never run by itself.
 - `@BeforeMethod` = before **every test**: fresh browser, tests do not affect each other. `@BeforeClass` = once per class: faster, but tests share cookies and state.
 - `alwaysRun = true`: teardown runs even if setup fails; setup runs even when only one group is executed.
-- **No `WebDriver driver` field.** TestNG makes **one object per class**, so parallel tests in that class overwrite it. Tried it: field = 1 of 2 failed, method = 2 of 2 passed.
-- **Say it (pass alone, fail in parallel):** "Usually shared state, like a static driver or a driver field in the base class. I keep the driver in a `ThreadLocal` and always read it through a method."
+- **No `WebDriver driver` field.** TestNG makes **one object per class**, so parallel tests overwrite it. Tried it: field = 1 of 2 failed, method = 2 of 2 passed. Same reason: no page object in a field of a test class.
+- **Q: Tests pass alone but fail in parallel. Why?** "Usually shared state, like a static driver or a driver field in the base class. I keep the driver in a `ThreadLocal` and always read it through a method."
+- **Q: Where is authentication handled?** "In one method, `loginAsShopper()` in `BaseTest`. Tests call it when they need a logged-in user, so if login changes, I change one place."
 
-## 8. BasePage + waits
+## 8. BaseComponent, BasePage + waits
 
-- `BaseTest` removes repeated code from **tests**. `BasePage` removes it from **pages**: every action goes through one class, with the wait built in.
+- **BaseComponent** holds the driver, the wait and every action. Only this class talks to Selenium directly.
+- **BasePage** = a component that also has an address and a header. Every page waits until it is really loaded.
 
 ```java
-public abstract class BasePage {
+public abstract class BaseComponent {
     protected final WebDriver driver;
     protected final WebDriverWait wait;          // created in the constructor, timeout from config
 
@@ -142,8 +156,19 @@ public abstract class BasePage {
     protected void click(By l)                { wait.until(ExpectedConditions.elementToBeClickable(l)).click(); }
     protected void type(By l, String text)    { WebElement e = waitForVisible(l); e.clear(); e.sendKeys(text); }
     protected String getText(By l)            { return waitForVisible(l).getText(); }
+    protected void hover(By l)                { new Actions(driver).moveToElement(waitForVisible(l)).perform(); }
+}
+
+public abstract class BasePage extends BaseComponent {
+    protected BasePage(String path) {
+        wait.until(ExpectedConditions.urlContains(path));
+        wait.until(d -> "complete".equals(((JavascriptExecutor) d).executeScript("return document.readyState")));
+    }
+    public HeaderComponent getHeader() { return new HeaderComponent(); }
 }
 ```
+
+- **Why wait for `readyState`?** The URL changes before the page's scripts have loaded. A hover sent too early does nothing. Tried it in parallel: without the wait 1 of 8 failed, with it 32 of 32 passed.
 
 | Wait | Verdict |
 |---|---|
@@ -152,9 +177,9 @@ public abstract class BasePage {
 | **Explicit** | Waits for a specific condition, continues as soon as it is met |
 
 - Driver field is fine in a **page** (each test makes its own page object), not in `BaseTest` (one object shared by the class).
-- `abstract` = must be extended (`BaseTest`, `BasePage`). `final` + private constructor = cannot be extended or created (`ConfigManager`, `DriverFactory`, `DriverManager`).
-- Abstract class, not interface: `BasePage` has fields and a constructor. An interface cannot.
-- **Say it (flaky tests):** "I use explicit waits inside `BasePage`, so every action waits for the right condition. I never use `Thread.sleep`, and each test gets its own browser and data."
+- `abstract` = must be extended (`BaseTest`, `BasePage`, `BaseComponent`). `final` + private constructor = cannot be extended or created (`ConfigManager`, `DriverFactory`, `DriverManager`).
+- Abstract class, not interface: it has fields and a constructor. An interface cannot.
+- **Q: How do you reduce flaky tests?** "Explicit waits in one base class, so every action waits for the right condition. Every page waits until it is loaded. No `Thread.sleep`, and each test gets its own browser and data."
 
 ### Locators: fixed and dynamic
 
@@ -180,7 +205,7 @@ private By rowFor(String email) {
 ```
 
 - `private` = tests cannot touch it. `final` = set once, cannot be changed by mistake.
-- `driver` and `wait` in `BasePage` are `final` too: a page keeps one browser for its whole life. **Never `static`**, or parallel tests share them.
+- `driver` and `wait` in `BaseComponent` are `final` too: a page keeps one browser for its whole life. **Never `static`**, or parallel tests share them.
 - `final` stops reassigning, not using: `driver.get(...)` still works.
 - `final` variable = cannot be reassigned. Method = cannot be overridden. Class = cannot be extended.
 - Id changes on every page load (`input-8f3a2`)? Use a stable attribute, or match the fixed part: `[id^='input-']`.
@@ -189,31 +214,108 @@ private By rowFor(String email) {
 ## 9. Page objects + secrets
 
 - **Page object = private locators + public actions.** Asserts stay in the test.
-- No constructor needed in a page unless it has something to wait for: Java calls `BasePage()` for you.
-- Page that opens after an action: wait in its constructor, so the test never reads the old page.
+- **An action returns the page you land on.** The test reads like the user's journey, and creates almost no page objects itself.
 
 ```java
-public ProductsPage() {                                   // no void!
-    wait.until(ExpectedConditions.textToBe(heading, "Products"));
+public class LoginPage extends BasePage {
+    // private final By locators ...
+    public LoginPage() { super("/login"); }
+
+    public ProductsPage loginAs(String user, String pass)          { submit(user, pass); return new ProductsPage(); }
+    public LoginPage loginExpectingError(String user, String pass) { submit(user, pass); return this; }
+    private void submit(String user, String pass) { type(emailInput, user); type(passwordInput, pass); click(signInButton); }
 }
 ```
 
+```java
+loginAsShopper().getHeader().signOut();      // ProductsPage → HeaderComponent → LoginPage
+```
+
+| Action | Returns |
+|---|---|
+| Opens another page | `new NextPage()` |
+| Stays on the page | `this` |
+| Reads something | `String`, `int`, `boolean` |
+
+- Same action, two outcomes = two methods (`loginAs`, `loginExpectingError`). Shared steps go in a private method.
+- A constructor has no return type. `public void ProductsPage()` is a method, so its wait would never run.
 - **POM vs PageFactory:** POM is the design pattern (one class per page). PageFactory is one Selenium helper (`@FindBy`) for finding elements in it.
 - **Locator choice:** `data-testid` first. It exists only for testing, so a redesign does not break it.
 - **Failure** = an assert was wrong, maybe a real bug. **Error** = the test broke first (locator, timeout, setup).
 - **Secrets** come from environment variables, never from code or properties files:
-
-```bash
-export SHOPPER_PASSWORD='...'      # this terminal tab only
-```
 
 ```java
 String value = System.getenv(name);
 if (value == null || value.isBlank()) throw new IllegalStateException("Environment variable not set: " + name);
 ```
 
+- `System.getenv("X")` = `export X=...` (secrets). `System.getProperty("x")` = `-Dx=...` (run options).
 - Strings: `==` compares objects, `.equals()` compares text.
-- **Say it:** "Tests read passwords from environment variables. Locally I export them; in CI they come from the tool's secret store, such as GitHub Secrets or Jenkins Credentials. A missing one fails at once and names the variable."
+- **Q: Why do your page methods return pages?** "The method returns the page the user lands on, so tests chain naturally and the compiler only offers actions that exist on that page. The new page waits for itself in its constructor."
+- **Q: Where do you store passwords?** "Tests read them from environment variables. Locally I export them; in CI they come from the tool's secret store, such as GitHub Secrets or Jenkins Credentials. A missing one fails at once and names the variable."
+
+## 10. Components
+
+- **Component** = a part shared by many pages (header, menu, table). Its locators exist once, in its own class.
+- `LoginPage` **is a** `BasePage` (inheritance). Every page **has a** `HeaderComponent` (composition).
+
+```java
+public class HeaderComponent extends BaseComponent {
+    public String getEnvironment() { return getText(environmentBadge); }
+    public LoginPage signOut()     { hover(accountMenu); click(logOutButton); return new LoginPage(); }
+}
+```
+
+- Returning `new LoginPage()` also waits for the login page, so no extra wait is needed.
+- Menu that opens on hover: use `hover()`. Clicking closed it again.
+- **Q: Inheritance or composition?** "Pages inherit waits and actions. Shared parts like the header are separate components that pages have, so a header change is fixed once."
+- **Q: Why one check per test?** "The test name tells me what broke, and one failure does not hide the next check."
+- **Q: How do you investigate a timeout?** "I compare what it waited for with what it found. The current text or URL shows which page the browser was really on."
+
+## 11. Authentication design (UI + API, parallel, machines, environments)
+
+> Learn this one by heart. Code is built in Task 16 (TokenManager) and Task 18 (UI login by cookie).
+
+**Idea:** log in **once by API**, keep the token, reuse it everywhere.
+
+```text
+secrets (env variables) → TokenManager → POST /api/auth/login (once per user)
+                               │ token
+                ┌──────────────┴──────────────┐
+          API tests                        UI tests
+  Authorization: Bearer <token>     cookie session=<token>, then open the page
+```
+
+```java
+private static final ConcurrentMap<String, String> TOKENS = new ConcurrentHashMap<>();
+
+public static String getToken(String user) {
+    return TOKENS.computeIfAbsent(user, AuthApi::login);   // thread-safe: only the first caller logs in
+}
+```
+
+| Situation | How it works |
+|---|---|
+| **UI** | Open the site, add the `session` cookie, open the page. No login form |
+| **API** | One shared request setup adds the `Bearer` header. Tests never handle tokens |
+| **Parallel** | `computeIfAbsent` = one login per user, even if many threads ask at once |
+| **Selenium Grid** | Login runs where the tests run. Only the cookie goes to the remote browser |
+| **Several CI machines** | Each machine logs in for itself. Never share a token file between machines |
+| **QA and UAT** | Each run has its own URL, secrets and tokens. A QA token is never used on UAT |
+| **Token expires** | Save the expiry time with the token and log in again shortly before it |
+
+**Can tests share a user?**
+- Test only **reads** → share the user and the token.
+- Test **changes** data (cart, orders) → its own user, created by API, deleted afterwards.
+- App allows only **one session per user** → a pool of users, one per thread.
+
+**Tried on this app:** 6 parallel browsers plus API calls = **1 login call**. API login about 0.2 s, UI login about 0.8 s.
+
+- Keep 2 or 3 tests that use the real login form. Everything else skips it.
+- Playwright does the same thing with `storageState`: log in once, save cookies, reuse them.
+- **Q: How do you handle authentication in your framework?** "I log in once per user through the API and cache the token in a thread-safe `TokenManager`. API tests send it as a Bearer header; UI tests add it as a session cookie and skip the login page. It works in parallel because the cache allows one login per user. Each CI machine and each environment gets its own token from its own secrets. Tests that change data use their own user, so they never affect each other."
+- **Q: How do you pass the token without repeating code?** "One request specification adds it. Tests only say which user they are."
+- **Q: What if the token expires during the run?** "I store its expiry time and get a new one shortly before that, inside `TokenManager`. Tests do not notice."
 
 ## My mistakes to remember
 
@@ -233,3 +335,4 @@ if (value == null || value.isBlank()) throw new IllegalStateException("Environme
 | `public void ProductsPage()` | `void` makes it a method, so the wait never ran |
 | `value != ""` | Use `isBlank()`. An empty password got through and caused a 10-second timeout |
 | `value == null && value.isBlank()` | "Missing **or** blank" needs `\|\|`. With `&&`, null crashes and blank gets through |
+| `HeaderTest extends BasePage` | A test extends `BaseTest`, never a page. TestNG creates the class before `setUp()`, so no driver existed and no tests ran |

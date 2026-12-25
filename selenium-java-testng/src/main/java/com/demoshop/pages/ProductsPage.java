@@ -1,5 +1,6 @@
 package com.demoshop.pages;
 
+import com.demoshop.components.HeaderComponent;
 import org.openqa.selenium.By;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 
@@ -13,5 +14,8 @@ public class ProductsPage extends BasePage{
 
     public String getHeading(){
         return getText(heading);
+    }
+    public HeaderComponent getHeader(){
+        return new HeaderComponent();
     }
 }
