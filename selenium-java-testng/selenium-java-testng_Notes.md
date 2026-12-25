@@ -111,6 +111,7 @@ driver.quit(); DRIVER.remove();             // quitDriver(), in this order
 - Unknown browser → throw an error. Never fall back to Chrome silently, or CI reports "tested on Edge" when it was not.
 - Cleanup goes in `finally`: it runs even when an assert fails.
 - Cleanup must not throw its own error, or it **hides the real one**.
+- **Headless** = the browser runs without a window: `-Dheadless=true` adds `--headless=new` and a fixed window size. Use it in CI and while you work on the same machine. Use a visible browser to debug.
 - Selenium Manager (built into Selenium) finds the browser driver. No manual ChromeDriver download.
 - **Say it:** "The factory creates the browser and the manager stores it in a `ThreadLocal`. Each thread has its own driver, so parallel tests do not affect each other. After each test I call `quit()` and `remove()`."
 
@@ -168,7 +169,7 @@ public abstract class BasePage extends BaseComponent {
 }
 ```
 
-- **Why wait for `readyState`?** The URL changes before the page's scripts have loaded. A hover sent too early does nothing. Tried it in parallel: without the wait 1 of 8 failed, with it 32 of 32 passed.
+- **Why wait for `readyState`?** The URL can change before the page's scripts have loaded. An action sent too early may do nothing.
 
 | Wait | Verdict |
 |---|---|
@@ -262,12 +263,20 @@ if (value == null || value.isBlank()) throw new IllegalStateException("Environme
 ```java
 public class HeaderComponent extends BaseComponent {
     public String getEnvironment() { return getText(environmentBadge); }
-    public LoginPage signOut()     { hover(accountMenu); click(logOutButton); return new LoginPage(); }
+    public LoginPage signOut() {
+        wait.ignoring(ElementNotInteractableException.class).until(d -> {   // retry hover + click together
+            hover(accountMenu);
+            d.findElement(logOutButton).click();
+            return true;
+        });
+        return new LoginPage();
+    }
 }
 ```
 
 - Returning `new LoginPage()` also waits for the login page, so no extra wait is needed.
-- Menu that opens on hover: use `hover()`. Clicking closed it again.
+- **Hover menus are flaky in visible browsers:** if the mouse leaves the menu, it closes. Your own cursor can do that while tests run. Fix: retry hover and click **together**, and run headless in CI. (Clicking the menu button closed it again, so hover it.)
+- **Q: How did you debug a flaky test?** "A sign-out test failed about 1 time in 10. I repeated it many times in parallel, then moved the mouse off the menu on purpose and got the same error. I made hover and click one retried step, and it passed 31 of 31, visible and headless."
 - **Q: Inheritance or composition?** "Pages inherit waits and actions. Shared parts like the header are separate components that pages have, so a header change is fixed once."
 - **Q: Why one check per test?** "The test name tells me what broke, and one failure does not hide the next check."
 - **Q: How do you investigate a timeout?** "I compare what it waited for with what it found. The current text or URL shows which page the browser was really on."

@@ -9,8 +9,21 @@ public class LoginPage extends BasePage{
     private final By signInButton = By.cssSelector("[data-testid='login-submit']");
     private final By errorMessage = By.cssSelector(".error");
 
-    public void loginAs(String username, String password){
-        type(emailInput,username);
+    public LoginPage() {
+        super("/login");
+    }
+    public ProductsPage loginAs(String username, String password) {
+        submit(username, password);
+        return new ProductsPage();
+    }
+
+    public LoginPage loginExpectingError(String username, String password) {
+        submit(username, password);
+        return this;
+    }
+
+    private void submit(String username, String password) {
+        type(emailInput, username);
         type(passwordInput, password);
         click(signInButton);
     }

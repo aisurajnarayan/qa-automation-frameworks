@@ -16,23 +16,18 @@ public class LoginPageTest extends BaseTest {
 
     @Test
     public void wrongPasswordShowsError(){
-        LoginPage loginPage = new LoginPage();
-        loginPage.loginAs("shopper@demo.test", "wrong");
+        LoginPage loginPage = new LoginPage().loginExpectingError("shopper@demo.test", "wrong");
         Assert.assertEquals(loginPage.getErrorMessage(),"Email or password is wrong");
     }
 
     @Test
     public void emptyLoginShowsError(){
-        LoginPage loginPage = new LoginPage();
-        loginPage.loginAs("", "");
+        LoginPage loginPage = new LoginPage().loginExpectingError("", "");
         Assert.assertEquals(loginPage.getErrorMessage(),"Enter your email and password");
     }
 
     @Test
     public void validLoginOpensProductsPage() {
-        LoginPage loginPage = new LoginPage();
-        loginPage.loginAs(ConfigManager.getSecret("SHOPPER_USERNAME"), ConfigManager.getSecret("SHOPPER_PASSWORD"));
-        ProductsPage productsPage = new ProductsPage();
-        Assert.assertEquals(productsPage.getHeading(), "Products");
+        Assert.assertEquals(loginAsShopper().getHeading(), "Products");
     }
 }

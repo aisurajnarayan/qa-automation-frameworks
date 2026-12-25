@@ -1,11 +1,11 @@
 package com.demoshop.components;
 
-import com.demoshop.pages.BasePage;
+import com.demoshop.pages.LoginPage;
 import org.openqa.selenium.By;
-import org.openqa.selenium.support.ui.ExpectedCondition;
+import org.openqa.selenium.ElementNotInteractableException;
 import org.openqa.selenium.support.ui.ExpectedConditions;
 
-public class HeaderComponent extends BasePage {
+public class HeaderComponent extends BaseComponent {
     private final By cartCount = By.cssSelector("[data-testid='cart-count']");
     private final By environmentBadge = By.cssSelector("[data-testid='env-badge']");
     private final By accountMenu = By.cssSelector("[data-testid='account-menu']");
@@ -19,10 +19,13 @@ public class HeaderComponent extends BasePage {
         return getText(environmentBadge);
     }
 
-    public void signOut(){
-        hover(accountMenu);
-        click(logOutButton);
-        wait.until(ExpectedConditions.urlContains("/login"));
+    public LoginPage signOut() {
+        wait.ignoring(ElementNotInteractableException.class).until(d -> {
+            hover(accountMenu);
+            d.findElement(logOutButton).click();
+            return true;
+        });
+        return new LoginPage();
     }
 
 }
