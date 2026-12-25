@@ -107,6 +107,28 @@ driver.quit(); DRIVER.remove();             // quitDriver(), in this order
 - Selenium Manager (built into Selenium) finds the browser driver. No manual ChromeDriver download.
 - **Say it:** "The factory creates the browser and the manager stores it in a `ThreadLocal`. Each thread has its own driver, so parallel tests do not affect each other. After each test I call `quit()` and `remove()`."
 
+## 7. BaseTest
+
+- Every UI test needs start, open URL, quit. Write it **once** in `BaseTest`; tests just `extends BaseTest`.
+
+```java
+public abstract class BaseTest {
+    @BeforeMethod(alwaysRun = true)
+    public void setUp()    { DriverManager.startDriver(); driver().get(ConfigManager.getBaseURL()); }
+
+    @AfterMethod(alwaysRun = true)
+    public void tearDown() { DriverManager.quitDriver(); }
+
+    protected WebDriver driver() { return DriverManager.getDriver(); }   // method, NOT a field
+}
+```
+
+- `abstract` = only for extending, never run by itself.
+- `@BeforeMethod` = before **every test**: fresh browser, tests do not affect each other. `@BeforeClass` = once per class: faster, but tests share cookies and state.
+- `alwaysRun = true`: teardown runs even if setup fails; setup runs even when only one group is executed.
+- **No `WebDriver driver` field.** TestNG makes **one object per class**, so parallel tests in that class overwrite it. Tried it: field = 1 of 2 failed, method = 2 of 2 passed.
+- **Say it (pass alone, fail in parallel):** "Usually shared state, like a static driver or a driver field in the base class. I keep the driver in a `ThreadLocal` and always read it through a method."
+
 ## My mistakes to remember
 
 | Mistake | Lesson |
@@ -119,3 +141,5 @@ driver.quit(); DRIVER.remove();             // quitDriver(), in this order
 | `default -> new ChromeDriver()` | A wrong setting must fail, not guess |
 | `throw IllegalStateException;` | Throw an object: `throw new X("message")` |
 | Called `getDriver()` in `finally` | It threw and hid the real error |
+| `WebDriver driver` field in `BaseTest` | Shared by the whole class, breaks in parallel |
+| `assertEquals(a.equals(b), true)` | Use `assertEquals(actual, expected)` to see both values |
