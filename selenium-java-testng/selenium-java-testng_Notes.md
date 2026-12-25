@@ -156,6 +156,65 @@ public abstract class BasePage {
 - Abstract class, not interface: `BasePage` has fields and a constructor. An interface cannot.
 - **Say it (flaky tests):** "I use explicit waits inside `BasePage`, so every action waits for the right condition. I never use `Thread.sleep`, and each test gets its own browser and data."
 
+### Locators: fixed and dynamic
+
+| Locator | How to write it |
+|---|---|
+| **Fixed** (text known now) | `private final By` field |
+| **Dynamic** (depends on a value) | `private` method that returns a `By` |
+
+```java
+// Fixed
+private final By signInButton = By.cssSelector("[data-testid='login-submit']");
+
+// Dynamic: one method covers every product (attribute name is an example)
+private By productCard(String id) {
+    return By.cssSelector("[data-product-id='" + id + "']");
+}
+public void openProduct(String id) { click(productCard(id)); }
+
+// Dynamic by visible text: needs XPath, CSS cannot search by text
+private By rowFor(String email) {
+    return By.xpath("//tr[td[normalize-space()='" + email + "']]");
+}
+```
+
+- `private` = tests cannot touch it. `final` = set once, cannot be changed by mistake.
+- `driver` and `wait` in `BasePage` are `final` too: a page keeps one browser for its whole life. **Never `static`**, or parallel tests share them.
+- `final` stops reassigning, not using: `driver.get(...)` still works.
+- `final` variable = cannot be reassigned. Method = cannot be overridden. Class = cannot be extended.
+- Id changes on every page load (`input-8f3a2`)? Use a stable attribute, or match the fixed part: `[id^='input-']`.
+- **Say it:** "Fixed locators are `private final` fields. For dynamic ones I write a private method that takes a value and returns a `By`. `@FindBy` only accepts constant values, so I prefer `By`."
+
+## 9. Page objects + secrets
+
+- **Page object = private locators + public actions.** Asserts stay in the test.
+- No constructor needed in a page unless it has something to wait for: Java calls `BasePage()` for you.
+- Page that opens after an action: wait in its constructor, so the test never reads the old page.
+
+```java
+public ProductsPage() {                                   // no void!
+    wait.until(ExpectedConditions.textToBe(heading, "Products"));
+}
+```
+
+- **POM vs PageFactory:** POM is the design pattern (one class per page). PageFactory is one Selenium helper (`@FindBy`) for finding elements in it.
+- **Locator choice:** `data-testid` first. It exists only for testing, so a redesign does not break it.
+- **Failure** = an assert was wrong, maybe a real bug. **Error** = the test broke first (locator, timeout, setup).
+- **Secrets** come from environment variables, never from code or properties files:
+
+```bash
+export SHOPPER_PASSWORD='...'      # this terminal tab only
+```
+
+```java
+String value = System.getenv(name);
+if (value == null || value.isBlank()) throw new IllegalStateException("Environment variable not set: " + name);
+```
+
+- Strings: `==` compares objects, `.equals()` compares text.
+- **Say it:** "Tests read passwords from environment variables. Locally I export them; in CI they come from the tool's secret store, such as GitHub Secrets or Jenkins Credentials. A missing one fails at once and names the variable."
+
 ## My mistakes to remember
 
 | Mistake | Lesson |
@@ -170,3 +229,6 @@ public abstract class BasePage {
 | Called `getDriver()` in `finally` | It threw and hid the real error |
 | `WebDriver driver` field in `BaseTest` | Shared by the whole class, breaks in parallel |
 | `assertEquals(a.equals(b), true)` | Use `assertEquals(actual, expected)` to see both values |
+| `By.id("[data-testid=...]")` | `By.id` takes only the id. Attributes need `cssSelector` |
+| `public void ProductsPage()` | `void` makes it a method, so the wait never ran |
+| `value != ""` | Use `isBlank()`. An empty password got through and caused a 10-second timeout |
