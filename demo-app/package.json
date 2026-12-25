@@ -1,0 +1,16 @@
+{
+  "name": "demo-shop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Application under test for the SDET Metro guidebook: UI + REST API + PostgreSQL. Demo data only.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "5.3.0",
+    "multer": "2.5.0",
+    "pg": "8.23.1"
+  }
+}

@@ -1,0 +1,101 @@
+# Three copies of the shop (QA, Staging, UAT), each with its own database, plus a local mail catcher.
+# Start:  docker compose up -d --build      Stop: docker compose down      Wipe data: docker compose down -v
+name: demo-shop
+services:
+  db-qa:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: shop_qa
+      POSTGRES_USER: shop_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-qa:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop_owner -d shop_qa"]
+      interval: 3s
+      retries: 20
+  app-qa:
+    build: .
+    environment:
+      APP_ENV: qa
+      PORT: 3000
+      DATABASE_URL: postgres://shop_owner:${DB_OWNER_PASSWORD}@db-qa:5432/shop_qa
+      READER_USER: qa_reader
+      READER_PASSWORD: ${READER_PASSWORD:?set READER_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ENABLE_TEST_DATA_API: "true"
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      db-qa:
+        condition: service_healthy
+  db-staging:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: shop_staging
+      POSTGRES_USER: shop_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - db-staging:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop_owner -d shop_staging"]
+      interval: 3s
+      retries: 20
+  app-staging:
+    build: .
+    environment:
+      APP_ENV: staging
+      PORT: 3000
+      DATABASE_URL: postgres://shop_owner:${DB_OWNER_PASSWORD}@db-staging:5432/shop_staging
+      READER_USER: staging_reader
+      READER_PASSWORD: ${READER_PASSWORD:?set READER_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ENABLE_TEST_DATA_API: "true"
+    ports:
+      - "127.0.0.1:3002:3000"
+    depends_on:
+      db-staging:
+        condition: service_healthy
+  db-uat:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: shop_uat
+      POSTGRES_USER: shop_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - db-uat:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop_owner -d shop_uat"]
+      interval: 3s
+      retries: 20
+  app-uat:
+    build: .
+    environment:
+      APP_ENV: uat
+      PORT: 3000
+      DATABASE_URL: postgres://shop_owner:${DB_OWNER_PASSWORD}@db-uat:5432/shop_uat
+      READER_USER: uat_reader
+      READER_PASSWORD: ${READER_PASSWORD:?set READER_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ENABLE_TEST_DATA_API: "true"
+    ports:
+      - "127.0.0.1:3003:3000"
+    depends_on:
+      db-uat:
+        condition: service_healthy
+  mail:
+    # catches every email the tests send (Phase 17). Web inbox: http://localhost:8025
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+volumes:
+  db-qa:
+  db-staging:
+  db-uat:

@@ -1,0 +1,8 @@
+.env
+.DS_Store
+.idea/
+*.iml
+target/
+node_modules/
+allure-results/
+allure-report/
