@@ -39,4 +39,13 @@ public final class ConfigManager {
     public static String getBaseURL() {
         return get("base.url");
     }
+
+    public static String getSecret(String name){
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()){
+            throw new IllegalStateException("No value found for the Environment Variable " + name);
+        } else {
+            return value;
+        }
+    }
 }
